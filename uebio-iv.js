@@ -1,0 +1,298 @@
+/* =====================================================================
+   uebio-iv.js  ·  Gemeinsame Engine aller Interaktiv-Apps
+   © 2026 Sascha Rothenburg
+
+   Übernimmt alles, was bisher in jeder Interaktiv-App einzeln steckte:
+     show()            Bildschirmwechsel (scr-start / scr-quiz / scr-result)
+     updateProgress()  Fortschrittsbalken + Zähler
+     setFeedback()     Rückmeldung unter der Aufgabe
+     clearFeedback()
+     nextQuestion()    nächste Aufgabe oder Ergebnis
+     showResult()      Ergebnis mit Sternen und Lob
+     checkStartReady() Startknopf freigeben (Übungsart + Thema gewählt)
+     shuffle()         Mischen
+   Neu dazu:
+     ivLog(ok,label)   merkt sich je Aufgabe, ob sie gesessen hat
+     - Ergebnis zeigt die Aufgaben, die noch nicht saßen
+     - "Fehler nochmal üben" startet eine Runde nur mit diesen Aufgaben
+     - Bestwert (Sterne) je Übungsart + Thema wird lokal gespeichert
+       (localStorage, nur auf dem Gerät, kein Konto, keine Übertragung)
+       und an den Themen-Kacheln angezeigt
+     - Enter = "Weiter"/"Prüfen" (Tastatur am PC)
+
+   Vertrag mit der App (bewusst schlank, damit die bisherigen Apps fast
+   unverändert bleiben):
+     - globale Variable  state  mit mode, topic, queue, idx, score, total, answered
+     - globale Funktion  renderQuestion()
+     - Markup wie bisher: #scr-start, #scr-quiz, #scr-result, #progFill,
+       #progTxt, #scorePill, #feedback, #qActions, #rBig, #rStars, #rScore,
+       #rTxt, #againBtn, #menuBtn, Themen-Kacheln mit data-topic
+     - nach dem App-Script:  UebioIV.init({...})   (siehe unten)
+
+   Reihenfolge im HTML:
+       1. uebio-iv.js einbinden (im head oder vor dem App-Script)
+       2. App-Script, an dessen Ende UebioIV.init({...})
+       3. ads.js
+   app-back.js findet die globale Funktion show() wie bisher.
+   ===================================================================== */
+
+(function (G) {
+  'use strict';
+
+  var cfg = {
+    app: 'app',                 // Name für den Speicher, z.B. 'einmaleins'
+    retry: null,                // Übungsarten, für die "Fehler üben" geht (null = alle mit Log)
+    praise: null,               // {top, good, mid, low} – Lobtexte (HTML erlaubt)
+    topicOf: function (s) { return s.topic; }, // Thema für Bestwert-Speicher
+    topicAttr: 'topic',         // data-Attribut der Themen-Kacheln
+    onShow: null                // Zusatz-Hook bei Bildschirmwechsel
+  };
+  var DEFAULT_PRAISE = {
+    top:  'Super! Das kannst du richtig gut!',
+    good: 'Sehr gut! Fast alles richtig \u2013 weiter so!',
+    mid:  'Gut gemacht! \u00dcbe noch ein bisschen, dann sitzt es.',
+    low:  'Weiter so! \u00dcbung macht den Meister \u2013 versuch es nochmal.'
+  };
+
+  var log = {};          // idx -> {ok, label, item}
+  var isRetry = false;   // läuft gerade eine Fehler-Runde?
+  var current = 'scr-start';
+  var STORE = function () { return 'uebio.iv.' + cfg.app; };
+
+  function $(id) { return document.getElementById(id); }
+  function st() { return G.state; }
+
+  /* ---------------------------------------------------------- Helfer */
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function starsFor(pct) { return pct >= 90 ? 5 : pct >= 75 ? 4 : pct >= 50 ? 3 : pct >= 30 ? 2 : 1; }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ---------------------------------------------------------- Speicher
+     Struktur: { "<thema>": { "<übungsart>": {best:1..5, n:Anzahl, t:Zeit} } }
+     Alles in try/catch: privater Modus, volle Speicher, WebView ohne
+     Storage dürfen die Übung nie stören. */
+  function load() {
+    try { return JSON.parse(G.localStorage.getItem(STORE())) || {}; } catch (e) { return {}; }
+  }
+  function save(data) {
+    try { G.localStorage.setItem(STORE(), JSON.stringify(data)); } catch (e) {}
+  }
+  function record(topic, mode, stars) {
+    if (topic == null || !mode) return false;
+    var d = load(); var t = d[topic] || (d[topic] = {});
+    var m = t[mode] || (t[mode] = { best: 0, n: 0 });
+    var isNew = stars > m.best && m.n > 0;   // erste Runde ist kein "neuer Rekord"
+    if (stars > m.best) m.best = stars;
+    m.n++; m.t = Date.now();
+    save(d);
+    return isNew;
+  }
+  function bestFor(topic, mode) {
+    var t = load()[topic]; if (!t) return 0;
+    if (mode) return t[mode] ? t[mode].best : 0;
+    var b = 0; for (var k in t) { if (t[k].best > b) b = t[k].best; }
+    return b;
+  }
+
+  /* Sterne an den Themen-Kacheln: bei gewählter Übungsart deren Bestwert,
+     sonst der beste über alle Übungsarten. */
+  function decorate() {
+    var start = $('scr-start'); if (!start) return;
+    var s = st() || {};
+    var attr = 'data-' + cfg.topicAttr;
+    var els = start.querySelectorAll('[' + attr + ']');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var probe = {}; for (var k in s) probe[k] = s[k];
+      probe[cfg.topicAttr] = el.getAttribute(attr);
+      var b = bestFor(cfg.topicOf(probe), s.mode);
+      var badge = el.querySelector('.iv-best');
+      if (!b) { if (badge) badge.parentNode.removeChild(badge); continue; }
+      var html = ''; for (var j = 0; j < 5; j++) html += j < b ? '\u2605' : '<span class="off">\u2605</span>';
+      if (!badge) { badge = document.createElement('span'); badge.className = 'iv-best'; el.appendChild(badge); }
+      if (badge.innerHTML !== html) badge.innerHTML = html;
+      badge.setAttribute('aria-label', 'Bestwert ' + b + ' von 5 Sternen');
+    }
+  }
+
+  /* ---------------------------------------------------------- Ablauf */
+  function show(scr) {
+    var all = document.querySelectorAll('.screen');
+    for (var i = 0; i < all.length; i++) all[i].classList.remove('active');
+    $(scr).classList.add('active');
+    /* Neue Runde beginnt, wenn die Übung von außen betreten wird. */
+    if (scr === 'scr-quiz' && current !== 'scr-quiz') log = {};
+    if (scr === 'scr-start') { isRetry = false; decorate(); }
+    current = scr;
+    if (typeof cfg.onShow === 'function') cfg.onShow(scr);
+  }
+
+  function updateProgress() {
+    var s = st();
+    $('progFill').style.width = Math.round(s.idx / s.total * 100) + '%';
+    $('progTxt').textContent = (s.idx + 1) + '/' + s.total;
+    $('scorePill').innerHTML = '\u2713 ' + s.score;
+  }
+
+  function setFeedback(ok, msg) {
+    var f = $('feedback');
+    f.className = 'feedback show ' + (ok ? 'ok' : 'no');
+    f.textContent = msg || (ok ? '\u2705 Richtig!' : '\u274c Leider falsch');
+  }
+  function clearFeedback() { var f = $('feedback'); f.className = 'feedback'; f.textContent = ''; }
+
+  function nextQuestion() {
+    var s = st();
+    s.idx++;
+    if (s.idx >= s.total) { G.showResult(); return; }
+    s.answered = false;
+    G.renderQuestion();
+  }
+
+  function checkStartReady() {
+    var s = st();
+    $('startBtn').disabled = !(s.mode && s.topic);
+  }
+
+  /* Merkt sich das Ergebnis der aktuellen Aufgabe. label = wie die Aufgabe
+     im Rückblick heißen soll, z.B. "7 × 8 = 56". */
+  function ivLog(ok, label) {
+    var s = st();
+    log[s.idx] = { ok: !!ok, label: label == null ? '' : String(label), item: s.queue[s.idx] };
+  }
+
+  function wrongItems() {
+    var out = [];
+    Object.keys(log).sort(function (a, b) { return a - b; }).forEach(function (k) {
+      if (!log[k].ok) out.push(log[k]);
+    });
+    return out;
+  }
+
+  function showResult() {
+    var s = st();
+    show('scr-result');
+    var pct = s.total ? Math.round(s.score / s.total * 100) : 0;
+    $('rScore').textContent = s.score + ' / ' + s.total;
+    var stars = starsFor(pct);
+    var str = ''; for (var i = 0; i < 5; i++) str += i < stars ? '\u2b50' : '\u2606';
+    $('rStars').textContent = str;
+    var p = cfg.praise || DEFAULT_PRAISE, big, txt;
+    if (pct >= 90) { big = '\ud83c\udf89'; txt = p.top; }
+    else if (pct >= 75) { big = '\ud83d\ude04'; txt = p.good; }
+    else if (pct >= 50) { big = '\ud83d\ude0a'; txt = p.mid; }
+    else { big = '\ud83d\udcaa'; txt = p.low; }
+    $('rBig').textContent = big;
+    $('rTxt').innerHTML = txt;
+
+    /* Bestwert nur aus normalen Runden – eine Fehler-Runde ist leichter. */
+    var newBest = false;
+    if (!isRetry) newBest = record(cfg.topicOf(s), s.mode, stars);
+    var nb = $('ivNewBest'); if (nb) nb.hidden = !newBest;
+
+    /* Rückblick */
+    var wrong = wrongItems();
+    var box = $('ivReview'), list = $('ivReviewList'), btn = $('ivRetryBtn');
+    if (!box) return;
+    if (!wrong.length) { box.hidden = true; btn.hidden = true; return; }
+    var MAX = 8, html = '';
+    wrong.slice(0, MAX).forEach(function (w) {
+      if (w.label) html += '<span class="iv-miss">' + esc(w.label) + '</span>';
+    });
+    if (wrong.length > MAX) html += '<span class="iv-more">+ ' + (wrong.length - MAX) + ' weitere</span>';
+    list.innerHTML = html;
+    box.hidden = !html;
+    var canRetry = !cfg.retry || cfg.retry.indexOf(s.mode) >= 0;
+    btn.hidden = !canRetry;
+    btn.textContent = wrong.length === 1 ? 'Diese Aufgabe nochmal \u00fcben' : 'Diese ' + wrong.length + ' Aufgaben nochmal \u00fcben';
+  }
+
+  function retryWrong() {
+    var s = st();
+    var items = wrongItems().map(function (w) { return w.item; });
+    if (!items.length) return;
+    s.queue = shuffle(items);
+    s.idx = 0; s.score = 0; s.total = s.queue.length; s.answered = false;
+    isRetry = true;
+    show('scr-quiz');
+    G.renderQuestion();
+  }
+
+  /* ---------------------------------------------------------- Aufbau */
+  function buildResultExtras() {
+    var res = document.querySelector('#scr-result .result');
+    var actions = document.querySelector('#scr-result .result-actions');
+    if (!res || !actions || $('ivReview')) return;
+
+    var nb = document.createElement('div');
+    nb.id = 'ivNewBest'; nb.className = 'iv-newbest'; nb.hidden = true;
+    nb.textContent = '\ud83c\udfc6 Neuer Bestwert!';
+    res.insertBefore(nb, $('rTxt'));
+
+    var box = document.createElement('div');
+    box.id = 'ivReview'; box.className = 'iv-review'; box.hidden = true;
+    box.innerHTML = '<div class="iv-review-h">Das \u00fcben wir noch</div><div class="iv-review-list" id="ivReviewList"></div>';
+    res.insertBefore(box, actions);
+
+    var btn = document.createElement('button');
+    btn.id = 'ivRetryBtn'; btn.className = 'act-btn act-primary'; btn.hidden = true;
+    btn.addEventListener('click', retryWrong);
+    actions.insertBefore(btn, actions.firstChild);
+    /* "Nochmal üben" (neue Runde) wird zum Zweitknopf, wenn es Fehler gibt */
+    var again = $('againBtn');
+    if (again) {
+      new MutationObserver(function () {
+        again.className = 'act-btn ' + (btn.hidden ? 'act-primary' : 'act-ghost');
+      }).observe(btn, { attributes: true, attributeFilter: ['hidden'] });
+    }
+  }
+
+  /* Enter drückt den Hauptknopf der aktuellen Ansicht. Eingabefelder
+     behandeln Enter selbst – sonst würde "Prüfen" sofort "Weiter" auslösen. */
+  function onKey(e) {
+    if (e.key !== 'Enter') return;
+    var t = e.target && e.target.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA' || t === 'BUTTON' || t === 'A') return;
+    var b = null;
+    if (current === 'scr-quiz') b = document.querySelector('#qActions .act-primary');
+    else if (current === 'scr-result') b = document.querySelector('#scr-result .result-actions .act-primary');
+    else if (current === 'scr-start') { b = $('startBtn'); if (b && b.disabled) b = null; }
+    if (b && !b.disabled && !b.hidden) { e.preventDefault(); b.click(); }
+  }
+
+  function init(opts) {
+    opts = opts || {};
+    for (var k in opts) if (Object.prototype.hasOwnProperty.call(opts, k)) cfg[k] = opts[k];
+    buildResultExtras();
+    document.addEventListener('keydown', onKey);
+    /* Nach jedem Tipp auf dem Startbildschirm (Übungsart, Reiter, Thema)
+       die Sterne aktualisieren – die App baut ihre Kacheln dabei ggf. neu. */
+    var start = $('scr-start');
+    if (start) start.addEventListener('click', function () { setTimeout(decorate, 0); });
+    decorate();
+  }
+
+  /* ---------------------------------------------------------- Export
+     Als globale Funktionen, weil die App-Scripte und app-back.js sie so
+     erwarten. Eine App kann einzelne davon bei Bedarf selbst überschreiben. */
+  G.shuffle = shuffle;
+  G.show = show;
+  G.updateProgress = updateProgress;
+  G.setFeedback = setFeedback;
+  G.clearFeedback = clearFeedback;
+  G.nextQuestion = nextQuestion;
+  G.checkStartReady = checkStartReady;
+  G.showResult = showResult;
+  G.ivLog = ivLog;
+  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.0' };
+})(window);
