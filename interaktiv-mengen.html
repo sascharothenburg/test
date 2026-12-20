@@ -266,16 +266,18 @@ function renderQuiz(card,actions){
 }
 function checkQuiz(el,val,t){
   if(state.answered) return;
-  state.answered=true;
   var ok=(val===t.n);
-  if(ok) state.score++;
-  ivLog(ok, t.n+' '+(t.n===1?'Punkt':'Punkte')+' z\u00e4hlen');
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, t.n+' '+(t.n===1?'Punkt':'Punkte')+' z\u00e4hlen', ok&&!clean?'tip':null);
   document.querySelectorAll('#quizOpts .quiz-opt').forEach(function(x){
     x.classList.add('disabled');
     if(parseInt(x.textContent,10)===t.n) x.classList.add('ok');
   });
   if(!ok) el.classList.add('no');
-  setFeedback(ok, ok?'\u2705 Richtig! Es sind '+t.n+'.' : '\u274c Es sind '+t.n+'.');
+  setFeedback(ok, (ok?'\u2705 Richtig! Es sind '+t.n+'.' : '\u274c Es sind '+t.n+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -303,12 +305,14 @@ function checkType(t,inp){
   var val=inp.value.trim();
   if(!val) return;
   var ok=(parseInt(val,10)===t.n);
+  if(ivCheck(ok)==='retry'){ retryInput(inp); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
   state.answered=true;
-  ivLog(ok, t.n+' '+(t.n===1?'Punkt':'Punkte')+' z\u00e4hlen');
-  if(ok){ state.score++; inp.className='type-input ok'; }
-  else{ inp.className='type-input no'; }
+  var clean=ok&&!ivAssisted();
+  ivLog(clean, t.n+' '+(t.n===1?'Punkt':'Punkte')+' z\u00e4hlen', ok&&!clean?'tip':null);
+  if(clean) state.score++;
+  inp.className='type-input '+(ok?'ok':'no');
   inp.blur();
-  setFeedback(ok, ok?'\u2705 Richtig!' : '\u274c Es sind '+t.n+'.');
+  setFeedback(ok, (ok?'\u2705 Richtig!' : '\u274c Es sind '+t.n+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.getElementById('typeCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -348,10 +352,12 @@ function redrawDots(){
 function checkDots(){
   if(state.answered) return;
   var ok=(dotsState.current===dotsState.target);
+  if(ivCheck(ok)==='retry'){ setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
   state.answered=true;
-  if(ok) state.score++;
-  ivLog(ok, dotsState.target+(dotsState.target===1?' Punkt':' Punkte')+' legen');
-  setFeedback(ok, ok?'\u2705 Genau richtig!' : '\u274c Du hast '+dotsState.current+' gelegt, gebraucht waren '+dotsState.target+'.');
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, dotsState.target+(dotsState.target===1?' Punkt':' Punkte')+' legen', ok&&!clean?'tip':null);
+  setFeedback(ok, (ok?'\u2705 Genau richtig!' : '\u274c Du hast '+dotsState.current+' gelegt, gebraucht waren '+dotsState.target+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.getElementById('dotsCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -382,10 +388,12 @@ function renderCompare(card,actions){
 }
 function checkCompare(el,sym,t){
   if(state.answered) return;
-  state.answered=true;
   var ok=(sym===cmpState.correct);
-  if(ok) state.score++;
-  ivLog(ok, t.a+' '+cmpState.correct+' '+t.b);
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, t.a+' '+cmpState.correct+' '+t.b, ok&&!clean?'tip':null);
   document.querySelectorAll('#cmpOpts .cmp-opt').forEach(function(x){
     x.classList.add('disabled');
     if(x.textContent===cmpState.correct) x.classList.add('ok');
@@ -393,7 +401,7 @@ function checkCompare(el,sym,t){
   if(!ok) el.classList.add('no');
   document.getElementById('cmpMid').textContent=cmpState.correct;
   document.getElementById('cmpMid').style.color='#16a34a';
-  setFeedback(ok, ok?'\u2705 Richtig! '+t.a+' '+cmpState.correct+' '+t.b : '\u274c Richtig ist: '+t.a+' '+cmpState.correct+' '+t.b);
+  setFeedback(ok, (ok?'\u2705 Richtig! '+t.a+' '+cmpState.correct+' '+t.b : '\u274c Richtig ist: '+t.a+' '+cmpState.correct+' '+t.b)+(ok&&!clean?' (mit Tipp)':''));
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -402,9 +410,54 @@ function checkCompare(el,sym,t){
 
 /* ===== Ergebnis ===== */
 
+/* ===== Hinweise: Kraft der Fünf (Zehner-/Zwanzigerfeld) =====
+   Zehnerfeld: Reihen zu 5. Zwanzigerfeld: Reihen zu 10, je 5 rot + 5 blau.
+   Ziel: Mengen nicht einzeln zählen, sondern in 10er/5er-Bündeln sehen. */
+function fiveParts(n,cols){
+  var p=[], r=n;
+  if(cols>=10){ while(r>=10){ p.push(10); r-=10; } }
+  if(r>=5){ p.push(5); r-=5; }
+  if(r) p.push(r);
+  return p;
+}
+function fiveSteps(n,cols){
+  if(n<5 && n>0) return ['Eine volle F\u00fcnferreihe w\u00e4ren 5. Es fehlen '+(5-n)+'.', '5 \u2212 '+(5-n)+' = '+n];
+  var p=fiveParts(n,cols);
+  return [p.length>1 ? p.join(' + ')+' = '+n : 'Genau '+n+'.'];
+}
+function fiveTip(n,cols){
+  if(cols>=10 && n>=10) return 'Eine volle Reihe sind 10 Punkte. Z\u00e4hle nicht einzeln!';
+  if(cols>=10) return 'Kraft der F\u00fcnf: Die roten Punkte in einer Reihe sind immer 5.';
+  if(n>=5) return 'Kraft der F\u00fcnf: Eine volle Reihe hat 5 Punkte.';
+  return 'Eine volle Reihe hat 5 Punkte. Wie viele fehlen bis 5?';
+}
+function hintMG(t,mode){
+  var top=TOPICS[state.topic], cols=top.cols;
+  if(mode==='compare'){
+    var c=t.a<t.b?'<':(t.a>t.b?'>':'='), w=t.a<t.b?'weniger als':(t.a>t.b?'mehr als':'genauso viel wie');
+    return {tip:'Bestimme erst beide Mengen. Die Spitze des Zeichens zeigt zur kleineren Zahl.',
+            steps:['Links: '+fiveSteps(t.a,cols).slice(-1)[0], 'Rechts: '+fiveSteps(t.b,cols).slice(-1)[0], t.a+' ist '+w+' '+t.b, t.a+' '+c+' '+t.b]};
+  }
+  if(mode==='dots'){
+    var tip=t.n>=10&&cols>=10 ? 'Lege zuerst eine volle Reihe mit 10 Punkten, dann den Rest.'
+          : t.n>=5 ? 'Lege zuerst eine volle Reihe mit 5 Punkten, dann den Rest.'
+          : 'Tippe genau '+t.n+' Punkte an.';
+    return {tip:tip, steps:fiveSteps(t.n,cols).concat(['Du brauchst '+t.n+(t.n===1?' Punkt.':' Punkte.')])};
+  }
+  return {tip:fiveTip(t.n,cols), steps:fiveSteps(t.n,cols)};
+}
+
+/* Zweiter Versuch: Feld leeren, rot markieren bis zur neuen Eingabe */
+function retryInput(inp){
+  inp.className='type-input no'; inp.value='';
+  inp.addEventListener('input',function f(){ inp.className='type-input'; inp.removeEventListener('input',f); });
+  try{ inp.focus(); }catch(e){}
+}
+
 /* ===== Init ===== */
 buildTopicGrid();
 UebioIV.init({
+  hint:hintMG,
   app:'mengen',
   praise:{
     top:'Super! Du rechnest richtig gut!',

@@ -287,16 +287,18 @@ function renderQuiz(card,actions){
 }
 function checkQuiz(el,val,t){
   if(state.answered) return;
-  state.answered=true;
   var ok=(val===t.n);
-  if(ok) state.score++;
-  ivLog(ok, t.n+' '+(t.n===1?'Ding':'Dinge')+' z\u00e4hlen');
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, t.n+' '+(t.n===1?'Ding':'Dinge')+' z\u00e4hlen', ok&&!clean?'tip':null);
   document.querySelectorAll('#quizOpts .quiz-opt').forEach(function(x){
     x.classList.add('disabled');
     if(parseInt(x.textContent,10)===t.n) x.classList.add('ok');
   });
   if(!ok) el.classList.add('no');
-  setFeedback(ok, ok?'\u2705 Richtig! Es sind '+t.n+'.' : '\u274c Es sind '+t.n+'.');
+  setFeedback(ok, (ok?'\u2705 Richtig! Es sind '+t.n+'.' : '\u274c Es sind '+t.n+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -323,12 +325,14 @@ function checkType(t,inp){
   var val=inp.value.trim();
   if(!val) return;
   var ok=(parseInt(val,10)===t.n);
+  if(ivCheck(ok)==='retry'){ retryInput(inp); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
   state.answered=true;
-  ivLog(ok, t.n+' '+(t.n===1?'Ding':'Dinge')+' z\u00e4hlen');
-  if(ok){ state.score++; inp.className='type-input ok'; }
-  else{ inp.className='type-input no'; }
+  var clean=ok&&!ivAssisted();
+  ivLog(clean, t.n+' '+(t.n===1?'Ding':'Dinge')+' z\u00e4hlen', ok&&!clean?'tip':null);
+  if(clean) state.score++;
+  inp.className='type-input '+(ok?'ok':'no');
   inp.blur();
-  setFeedback(ok, ok?'\u2705 Richtig!' : '\u274c Es sind '+t.n+'.');
+  setFeedback(ok, (ok?'\u2705 Richtig!' : '\u274c Es sind '+t.n+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.getElementById('typeCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -366,10 +370,12 @@ function checkStrike(){
   if(state.answered) return;
   var remain=strikeState.shown-Object.keys(strikeState.removed).length;
   var ok=(remain===strikeState.target);
+  if(ivCheck(ok)==='retry'){ setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
   state.answered=true;
-  if(ok) state.score++;
-  ivLog(ok, strikeState.target+' \u00fcbrig lassen');
-  setFeedback(ok, ok?'\u2705 Genau richtig! '+strikeState.target+' \u00fcbrig.' : '\u274c Es sollten '+strikeState.target+' \u00fcbrig sein, du hast '+remain+'.');
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, strikeState.target+' \u00fcbrig lassen', ok&&!clean?'tip':null);
+  setFeedback(ok, (ok?'\u2705 Genau richtig! '+strikeState.target+' \u00fcbrig.' : '\u274c Es sollten '+strikeState.target+' \u00fcbrig sein, du hast '+remain+'.')+(ok&&!clean?' (mit Tipp)':''));
   var b=document.getElementById('strikeCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -403,10 +409,12 @@ function manyImgs(n,key){
 }
 function checkCompare(el,sym,t){
   if(state.answered) return;
-  state.answered=true;
   var ok=(sym===cmpState.correct);
-  if(ok) state.score++;
-  ivLog(ok, t.a+' '+cmpState.correct+' '+t.b);
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, t.a+' '+cmpState.correct+' '+t.b, ok&&!clean?'tip':null);
   document.querySelectorAll('#cmpOpts .cmp-opt').forEach(function(x){
     x.classList.add('disabled');
     if(x.textContent===cmpState.correct) x.classList.add('ok');
@@ -414,7 +422,7 @@ function checkCompare(el,sym,t){
   if(!ok) el.classList.add('no');
   document.getElementById('cmpMid').textContent=cmpState.correct;
   document.getElementById('cmpMid').style.color='#16a34a';
-  setFeedback(ok, ok?'\u2705 Richtig! '+t.a+' '+cmpState.correct+' '+t.b : '\u274c Richtig ist: '+t.a+' '+cmpState.correct+' '+t.b);
+  setFeedback(ok, (ok?'\u2705 Richtig! '+t.a+' '+cmpState.correct+' '+t.b : '\u274c Richtig ist: '+t.a+' '+cmpState.correct+' '+t.b)+(ok&&!clean?' (mit Tipp)':''));
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -423,9 +431,40 @@ function checkCompare(el,sym,t){
 
 /* ===== Ergebnis ===== */
 
+/* ===== Hinweise: Zählen ===== */
+function countLine(n){
+  var out=[];
+  if(n>10){ for(var i=2;i<=n;i+=2) out.push(i); if(n%2) out.push(n); }
+  else { for(var j=1;j<=n;j++) out.push(j); }
+  return out.join(', ');
+}
+function hintZL(t,mode){
+  if(mode==='strike'){
+    var d=t.shown-t.target;
+    return {tip:'Es liegen '+t.shown+' da, '+t.target+' sollen \u00fcbrig bleiben. Wie viele musst du wegtippen?',
+            steps:[t.shown+' \u2212 '+t.target+' = '+d, 'Tippe '+d+' weg, dann bleiben '+t.target+' \u00fcbrig.']};
+  }
+  if(mode==='compare'){
+    var c=t.a<t.b?'<':(t.a>t.b?'>':'='), w=t.a<t.b?'weniger als':(t.a>t.b?'mehr als':'genauso viele wie');
+    return {tip:'Z\u00e4hle erst beide Seiten. Die Spitze des Zeichens zeigt zur kleineren Zahl.',
+            steps:['Links: '+t.a, 'Rechts: '+t.b, t.a+' ist '+w+' '+t.b, t.a+' '+c+' '+t.b]};
+  }
+  var tip = t.n>10 ? 'Z\u00e4hle in Zweierschritten: 2, 4, 6 \u2026 Tippe dabei mit dem Finger mit.'
+                   : 'Z\u00e4hle jedes Ding genau einmal \u2013 fang links oben an und tippe mit dem Finger mit.';
+  return {tip:tip, steps:[countLine(t.n), 'Es sind '+t.n+'.']};
+}
+
+/* Zweiter Versuch: Feld leeren, rot markieren bis zur neuen Eingabe */
+function retryInput(inp){
+  inp.className='type-input no'; inp.value='';
+  inp.addEventListener('input',function f(){ inp.className='type-input'; inp.removeEventListener('input',f); });
+  try{ inp.focus(); }catch(e){}
+}
+
 /* ===== Init ===== */
 buildTopicGrid();
 UebioIV.init({
+  hint:hintZL,
   app:'zaehlen',
   praise:{
     top:'Super! Du z\u00e4hlst richtig gut!',

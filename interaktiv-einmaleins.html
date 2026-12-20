@@ -401,7 +401,7 @@ function renderRowList(){
       var g=document.createElement('div'); g.className='row-gap';
       if(i===rowState.activeGap) g.classList.add('active');
       if(rowState.filled[i]!=null){ g.classList.add('filled'); g.textContent=rowState.filled[i]; }
-      else { g.textContent='?'; }
+      else { g.textContent='?'; if(rowState.wrong&&rowState.wrong[i]) g.classList.add('no'); }
       g.dataset.gi=i;
       g.addEventListener('click',function(){
         if(state.answered) return;
@@ -462,6 +462,12 @@ function updateRowAction(){
 }
 function checkRow(){
   if(state.answered) return;
+  var wrong=rowState.gaps.filter(function(i){ return rowState.filled[i]!==rowState.lines[i].res; });
+  if(ivCheck(!wrong.length)==='retry'){
+    /* richtige Lücken bleiben, falsche werden geleert und rot markiert */
+    rowState.wrong={}; wrong.forEach(function(i){ rowState.wrong[i]=1; delete rowState.filled[i]; });
+    rowState.activeGap=wrong[0]; renderRowList(); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
   state.answered=true;
   var allOk=true;
   document.querySelectorAll('#rowList .row-gap').forEach(function(g){
@@ -471,9 +477,10 @@ function checkRow(){
     g.classList.add(ok?'ok':'no');
     if(!ok){ allOk=false; g.textContent=rowState.lines[i].res; }
   });
-  if(allOk) state.score++;
-  ivLog(allOk, rowState.a+'er-Reihe');
-  setFeedback(allOk, allOk?'\u2705 Alles richtig!' : '\u274c Schau dir die roten L\u00fccken an');
+  var clean=allOk&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, rowState.a+'er-Reihe', allOk&&!clean?'tip':null);
+  setFeedback(allOk, (allOk?'\u2705 Alles richtig!' : '\u274c Schau dir die roten L\u00fccken an')+(allOk&&!clean?' (mit Tipp)':''));
   var act=document.getElementById('qActions'); act.innerHTML='';
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
@@ -531,11 +538,18 @@ function retryInput(inp){
   try{ inp.focus(); }catch(e){}
 }
 
+/* Reihe füllen: Nachbarzeilen unterscheiden sich immer um die Reihenzahl */
+function hintRow(a){
+  var vals=[]; for(var b=1;b<=10;b++) vals.push(a*b);
+  return {tip:'Jede Zeile ist um '+a+' gr\u00f6\u00dfer als die Zeile davor.',
+          steps:['Immer +'+a+':', vals.join(', ')]};
+}
+
 /* ===== Init ===== */
 buildTopicGrid();
 UebioIV.init({
-  hint:function(t){ return hintEML(t); },
-  hintModes:['quiz','type'],
+  hint:function(t,mode){ return mode==='row' ? hintRow(t) : hintEML(t); },
+  hintModes:['quiz','type','row'],
   app:'einmaleins',
   retry:['quiz','type','row'],
   retryMode:{match:'quiz'},     /* Fehler aus Zuordnen als "Antwort w\u00e4hlen" \u00fcben */

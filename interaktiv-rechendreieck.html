@@ -365,11 +365,13 @@ function renderQuiz(card,actions){
 }
 function checkQuiz(el,val,t){
   if(state.answered) return;
-  state.answered=true;
   var correct=t.vals[t.ask];
   var ok=(val===correct);
-  if(ok) state.score++;
-  ivLog(ok, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R);
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R, ok&&!clean?'tip':null);
   document.querySelectorAll('.quiz-opt').forEach(function(x){
     x.classList.add('disabled');
     if(parseInt(x.textContent,10)===correct) x.classList.add('ok');
@@ -377,7 +379,7 @@ function checkQuiz(el,val,t){
   if(!ok) el.classList.add('no');
   var node=triNode(t.ask);
   node.classList.remove('ask'); node.classList.add(ok?'ok':'no'); node.textContent=correct;
-  setFeedback(ok, ok?'\u2705 Richtig!':'\u274c Richtig w\u00e4re '+correct);
+  setFeedback(ok, (ok?'\u2705 Richtig!':'\u274c Richtig w\u00e4re '+correct)+(ok&&!clean?' (mit Tipp)':''));
   nextButton();
 }
 
@@ -412,17 +414,26 @@ function checkType(t){
     if(!inp.value.trim()) anyEmpty=true;
   });
   if(anyEmpty){ setFeedback(false,'Bitte alle Felder ausf\u00fcllen'); return; }
-  state.answered=true;
   var res=Rechendreieck.check(t,answers);
-  if(res.ok) state.score++;
-  ivLog(res.ok, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R);
+  if(ivCheck(res.ok)==='retry'){
+    for(var kk in res.perField){
+      var nd=triNode(kk), ii=nd.querySelector('.tri-in');
+      if(res.perField[kk]){ nd.classList.add('ok'); if(ii) ii.readOnly=true; }
+      else { nd.classList.add('no'); if(ii){ ii.value=''; (function(nd,ii){ ii.addEventListener('input',function f(){ nd.classList.remove('no'); ii.removeEventListener('input',f); }); })(nd,ii); } }
+    }
+    setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
+  state.answered=true;
+  var ok=res.ok, clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R, ok&&!clean?'tip':null);
   for(var k in res.perField){
     var node=triNode(k);
     node.classList.add(res.perField[k]?'ok':'no');
     if(!res.perField[k]) node.textContent=t.vals[k];
     else { var i=node.querySelector('.tri-in'); if(i) i.readOnly=true; }
   }
-  setFeedback(res.ok, res.ok?'\u2705 Alles richtig!':'\u274c '+res.richtig+' von '+res.gesamt+' richtig');
+  setFeedback(ok, (ok?'\u2705 Alles richtig!':'\u274c '+res.richtig+' von '+res.gesamt+' richtig')+(ok&&!clean?' (mit Tipp)':''));
   nextButton();
 }
 
@@ -453,7 +464,7 @@ function paintChips(){
     var node=triNode(k); if(!node) return;
     if(cs.t.given.indexOf(k)!==-1) return;
     node.classList.remove('active','filled');
-    if(cs.filled[k]!=null){ node.classList.add('filled'); node.textContent=cs.filled[k]; }
+    if(cs.filled[k]!=null){ node.classList.remove('no'); node.classList.add('filled'); node.textContent=cs.filled[k]; }
     else { node.textContent=''; }
     if(k===cs.active) node.classList.add('active');
   });
@@ -495,18 +506,24 @@ function updateChipAction(){
 }
 function checkChips(){
   if(state.answered) return;
-  state.answered=true;
   var cs=chipState, t=cs.t;
   var res=Rechendreieck.check(t,cs.filled);
-  if(res.ok) state.score++;
-  ivLog(res.ok, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R);
+  if(ivCheck(res.ok)==='retry'){
+    var first=null;
+    cs.open.forEach(function(k){ if(!res.perField[k]){ delete cs.filled[k]; triNode(k).classList.add('no'); if(first===null) first=k; } });
+    cs.active=first; paintChips(); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
+  state.answered=true;
+  var ok=res.ok, clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R, ok&&!clean?'tip':null);
   for(var k in res.perField){
     var node=triNode(k);
     node.classList.remove('active','filled');
     node.classList.add(res.perField[k]?'ok':'no');
     node.textContent=t.vals[k];
   }
-  setFeedback(res.ok, res.ok?'\u2705 Alles richtig!':'\u274c '+res.richtig+' von '+res.gesamt+' richtig');
+  setFeedback(ok, (ok?'\u2705 Alles richtig!':'\u274c '+res.richtig+' von '+res.gesamt+' richtig')+(ok&&!clean?' (mit Tipp)':''));
   nextButton();
 }
 
@@ -526,21 +543,75 @@ function checkError(k,el,t){
   if(k!==t.errKey){
     el.classList.add('no','wrongshake');
     setTimeout(function(){ el.classList.remove('no','wrongshake'); },500);
-    if(!t.missed){ t.missed=true; }
+    if(ivCheck(false)==='retry'){ setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+    /* zweiter Fehltipp: Lösung zeigen */
+    state.answered=true;
+    ivLog(false, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R);
+    var right=triNode(t.errKey); right.classList.add('ok'); right.textContent=t.vals[t.errKey];
+    setFeedback(false,'\u274c Falsch war '+RD_NAME[t.errKey]+': richtig w\u00e4re '+t.vals[t.errKey]);
+    nextButton();
     return;
   }
+  ivCheck(true);
   state.answered=true;
-  if(!t.missed) state.score++;
-  ivLog(!t.missed, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R);
+  var clean=!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, '\u25b3 '+t.vals.T+' \u00b7 '+t.vals.L+' \u00b7 '+t.vals.R, clean?null:'tip');
   el.classList.add('ok');
   el.textContent=t.vals[k];
-  setFeedback(!t.missed, t.missed
-    ? '\u2705 Gefunden \u2013 richtig w\u00e4re '+t.vals[k]
-    : '\u2705 Gefunden! Richtig ist '+t.vals[k]);
+  setFeedback(true, clean ? '\u2705 Gefunden! Richtig ist '+t.vals[k] : '\u2705 Gefunden (mit Tipp) \u2013 richtig ist '+t.vals[k]);
   nextButton();
 }
 
 /* ===== Ergebnis ===== */
+
+/* ===== Hinweise: Rechendreieck =====
+   Regel: Rechteck = Kreis + Kreis daneben.
+   Lösungsweg mit den echten Zahlen: fehlendes Rechteck -> plus,
+   fehlender Kreis -> zurückrechnen (minus). Nur Rechtecke gegeben
+   ("schwer") -> geschickt probieren: oberen Kreis bestimmen und prüfen. */
+var RD_NAME={T:'Kreis oben',L:'Kreis links',R:'Kreis rechts',TL:'Rechteck links',TR:'Rechteck rechts',LR:'Rechteck unten'};
+var RD_REL=[['TL','T','L'],['TR','T','R'],['LR','L','R']];
+function rdSolve(t,targets){
+  var v=t.vals, known={}, steps=[], kind=null;
+  t.given.forEach(function(g){ known[g]=1; });
+  function done(){ return targets.every(function(k){ return known[k]; }); }
+  var guard=0;
+  while(!done() && guard++<10){
+    var moved=false;
+    RD_REL.forEach(function(r){
+      var o=r[0], a=r[1], b=r[2];
+      if(!known[o] && known[a] && known[b]){ steps.push(RD_NAME[o]+': '+v[a]+' + '+v[b]+' = '+v[o]); known[o]=1; moved=true; kind=kind||'plus'; }
+      else if(known[o] && known[a] && !known[b]){ steps.push(RD_NAME[b]+': '+v[o]+' \u2212 '+v[a]+' = '+v[b]); known[b]=1; moved=true; kind=kind||'minus'; }
+      else if(known[o] && !known[a] && known[b]){ steps.push(RD_NAME[a]+': '+v[o]+' \u2212 '+v[b]+' = '+v[a]); known[a]=1; moved=true; kind=kind||'minus'; }
+    });
+    if(!moved){
+      /* nur Rechtecke bekannt: der obere Kreis ist (links + rechts − unten) : 2 */
+      steps.push('Probiere f\u00fcr den Kreis oben die '+v.T+':');
+      steps.push('links '+v.TL+' \u2212 '+v.T+' = '+v.L+', rechts '+v.TR+' \u2212 '+v.T+' = '+v.R);
+      steps.push('Probe unten: '+v.L+' + '+v.R+' = '+v.LR+' \u2713');
+      known.T=known.L=known.R=1; kind=kind||'try';
+    }
+  }
+  return {steps:steps, kind:kind};
+}
+function hintRD(t,mode){
+  if(mode==='error'){
+    var s=t.shown, st=[];
+    RD_REL.forEach(function(r){
+      var sum=s[r[1]]+s[r[2]], okk=(sum===s[r[0]]);
+      st.push(s[r[1]]+' + '+s[r[2]]+' = '+sum+(okk?' \u2713':' \u2717 (dort steht '+s[r[0]]+')'));
+    });
+    st.push('Falsch ist: '+RD_NAME[t.errKey]+' \u2013 richtig w\u00e4re '+t.vals[t.errKey]);
+    return {tip:'Rechne jede Seite nach: Stimmt Kreis + Kreis = Rechteck? Die falsche Zahl liegt dort, wo es nicht passt.', steps:st};
+  }
+  var open = mode==='quiz' ? [t.ask] : FIELDS.filter(function(f){ return t.given.indexOf(f)<0; });
+  var r=rdSolve(t,open);
+  var tip = r.kind==='plus'  ? 'Ein Rechteck ist immer die Summe der beiden Kreise daneben.'
+          : r.kind==='minus' ? 'Rechne zur\u00fcck: Rechteck minus den Kreis, den du schon kennst.'
+          : 'Probiere eine Zahl f\u00fcr den Kreis oben und pr\u00fcfe damit alle drei Seiten.';
+  return {tip:tip, steps:r.steps};
+}
 
 /* ===== Init ===== */
 buildLevelGrid();
@@ -549,7 +620,7 @@ UebioIV.init({
   topicAttr:'level',
   topicOf:function(s){ return s.level ? s.range+'|'+s.level : null; },
   onShow:rdOnShow,
-  prepareRetry:function(t){ delete t.missed; return t; },
+  hint:hintRD,
   praise:{
     top:'Super! Du hast die Rechendreiecke richtig gut drauf!',
     good:'Sehr gut! Fast alles richtig \u2013 weiter so!',
