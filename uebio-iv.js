@@ -19,6 +19,13 @@
        (localStorage, nur auf dem Gerät, kein Konto, keine Übertragung)
        und an den Themen-Kacheln angezeigt
      - Enter = "Weiter"/"Prüfen" (Tastatur am PC)
+     Hinweise (optional, je App über cfg.hint):
+     ivCheck(ok)       nach jeder Antwort aufrufen. Liefert 'retry', wenn
+                       der erste Fehler einen Tipp + zweiten Versuch auslöst,
+                       sonst 'done' (beim zweiten Fehler mit Lösungsweg).
+     ivAssisted()      true, wenn für diese Aufgabe Hilfe genutzt wurde
+                       (Tipp-Knopf oder zweiter Versuch) -> kein Punkt.
+     ivLog(ok,label,'tip')  'tip' markiert "mit Tipp gelöst" im Rückblick
 
    Vertrag mit der App (bewusst schlank, damit die bisherigen Apps fast
    unverändert bleiben):
@@ -46,7 +53,9 @@
     topicOf: function (s) { return s.topic; }, // Thema für Bestwert-Speicher
     topicAttr: 'topic',         // data-Attribut der Themen-Kacheln
     onShow: null,               // Zusatz-Hook bei Bildschirmwechsel
-    prepareRetry: null          // Aufgabe vor der Fehler-Runde zurücksetzen (z.B. Merker löschen)
+    prepareRetry: null,         // Aufgabe vor der Fehler-Runde zurücksetzen (z.B. Merker löschen)
+    hint: null,                 // function(item, mode) -> {tip:'…', steps:['…', …]} oder null
+    hintModes: null             // Übungsarten mit Hinweisen (null = alle, für die hint etwas liefert)
   };
   var DEFAULT_PRAISE = {
     top:  'Super! Das kannst du richtig gut!',
@@ -58,6 +67,7 @@
   var log = {};          // idx -> {ok, label, item}
   var isRetry = false;   // läuft gerade eine Fehler-Runde?
   var current = 'scr-start';
+  var q = { tries: 0, help: false, h: null };   // Zustand der aktuellen Aufgabe
   var STORE = function () { return 'uebio.iv.' + cfg.app; };
 
   function $(id) { return document.getElementById(id); }
@@ -167,10 +177,51 @@
 
   /* Merkt sich das Ergebnis der aktuellen Aufgabe. label = wie die Aufgabe
      im Rückblick heißen soll, z.B. "7 × 8 = 56". */
-  function ivLog(ok, label) {
+  function ivLog(ok, label, mark) {
     var s = st();
-    log[s.idx] = { ok: !!ok, label: label == null ? '' : String(label), item: s.queue[s.idx] };
+    log[s.idx] = { ok: !!ok, label: label == null ? '' : String(label), item: s.queue[s.idx], tip: mark === 'tip' };
   }
+
+  /* ---------------------------------------------------------- Hinweise */
+  function hintFor() {
+    var s = st();
+    if (typeof cfg.hint !== 'function') return null;
+    if (cfg.hintModes && cfg.hintModes.indexOf(s.mode) < 0) return null;
+    try { return cfg.hint(s.queue[s.idx], s.mode) || null; } catch (e) { return null; }
+  }
+  function resetHint() {
+    q = { tries: 0, help: false, h: null };
+    var box = $('ivHint'); if (!box) return;
+    var has = !!hintFor();
+    box.hidden = !has;
+    $('ivHintBtn').hidden = !has;
+    $('ivHintPanel').hidden = true;
+  }
+  function renderHint(withSteps) {
+    var h = q.h || (q.h = hintFor()); if (!h) return;
+    var panel = $('ivHintPanel');
+    var html = '<div class="iv-hint-tip">\ud83d\udca1 ' + esc(h.tip || '') + '</div>';
+    if (withSteps && h.steps && h.steps.length) {
+      html += '<div class="iv-hint-h">So rechnest du:</div><ol class="iv-hint-steps">';
+      h.steps.forEach(function (st_, i) {
+        html += '<li style="animation-delay:' + (i * 0.35) + 's">' + esc(st_) + '</li>';
+      });
+      html += '</ol>';
+    }
+    panel.innerHTML = html;
+    panel.hidden = false;
+    $('ivHintBtn').hidden = true;
+  }
+  function showTip() { q.help = true; renderHint(false); }
+  /* Antwort auswerten: erster Fehler -> Tipp + zweiter Versuch */
+  function ivCheck(ok) {
+    if (ok) { if (q.help || q.tries) { /* Tipp war schon offen: Lösungsweg zur Bestätigung */ renderHint(true); } return 'done'; }
+    q.tries++;
+    if (q.tries === 1 && hintFor()) { q.help = true; renderHint(false); return 'retry'; }
+    if (hintFor()) renderHint(true);
+    return 'done';
+  }
+  function ivAssisted() { return q.help || q.tries > 0; }
 
   function wrongItems() {
     var out = [];
@@ -208,7 +259,7 @@
     if (!wrong.length) { list.innerHTML = ''; box.hidden = true; btn.hidden = true; return; }
     var MAX = 8, html = '';
     wrong.slice(0, MAX).forEach(function (w) {
-      if (w.label) html += '<span class="iv-miss">' + esc(w.label) + '</span>';
+      if (w.label) html += '<span class="iv-miss' + (w.tip ? ' tip' : '') + '"' + (w.tip ? ' title="mit Tipp gel\u00f6st"' : '') + '>' + esc(w.label) + (w.tip ? ' <small>\ud83d\udca1</small>' : '') + '</span>';
     });
     if (wrong.length > MAX) html += '<span class="iv-more">+ ' + (wrong.length - MAX) + ' weitere</span>';
     list.innerHTML = html;
@@ -272,10 +323,28 @@
     if (b && !b.disabled && !b.hidden) { e.preventDefault(); b.click(); }
   }
 
+  function buildHintBox() {
+    var card = $('qCard'); if (!card || $('ivHint')) return;
+    var box = document.createElement('div');
+    box.id = 'ivHint'; box.className = 'iv-hint'; box.hidden = true;
+    box.innerHTML = '<button type="button" class="iv-hint-btn" id="ivHintBtn">\ud83d\udca1 Tipp</button>' +
+                    '<div class="iv-hint-panel" id="ivHintPanel" hidden></div>';
+    card.parentNode.insertBefore(box, card.nextSibling);
+    $('ivHintBtn').addEventListener('click', function () { if (!st().answered) showTip(); });
+  }
+
   function init(opts) {
     opts = opts || {};
     for (var k in opts) if (Object.prototype.hasOwnProperty.call(opts, k)) cfg[k] = opts[k];
     buildResultExtras();
+    buildHintBox();
+    /* Jede neue Aufgabe setzt den Hinweis-Zustand zurück. Die App ruft
+       renderQuestion() über die globale Bindung auf -> Hülle greift. */
+    if (typeof G.renderQuestion === 'function' && !G.renderQuestion.__iv) {
+      var origRender = G.renderQuestion;
+      G.renderQuestion = function () { var r = origRender.apply(this, arguments); resetHint(); return r; };
+      G.renderQuestion.__iv = true;
+    }
     document.addEventListener('keydown', onKey);
     /* Nach jedem Tipp auf dem Startbildschirm (Übungsart, Reiter, Thema)
        die Sterne aktualisieren – die App baut ihre Kacheln dabei ggf. neu. */
@@ -296,5 +365,7 @@
   G.checkStartReady = checkStartReady;
   G.showResult = showResult;
   G.ivLog = ivLog;
-  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.0' };
+  G.ivCheck = ivCheck;
+  G.ivAssisted = ivAssisted;
+  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.1' };
 })(window);
