@@ -253,16 +253,18 @@ function renderQuiz(card,actions){
 }
 function checkQuiz(el,val,t){
   if(state.answered) return;
-  state.answered=true;
   var ok=(val===t.res);
-  if(ok) state.score++;
-  ivLog(ok, t.q+' = '+t.res);
+  if(ivCheck(ok)==='retry'){ el.classList.add('no','disabled'); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, t.q+' = '+t.res, ok&&!clean?'tip':null);
   document.querySelectorAll('#quizOpts .quiz-opt').forEach(function(x){
     x.classList.add('disabled');
     if(parseInt(x.textContent,10)===t.res) x.classList.add('ok');
   });
   if(!ok) el.classList.add('no');
-  setFeedback(ok, ok?'\u2705 Richtig! '+t.q+' = '+t.res : '\u274c '+t.q+' = '+t.res);
+  setFeedback(ok, ok?(clean?'\u2705 Richtig! ':'\u2705 Richtig, mit Tipp! ')+t.q+' = '+t.res : '\u274c '+t.q+' = '+t.res);
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -289,12 +291,14 @@ function checkType(t,inp){
   var val=inp.value.trim();
   if(!val) return;
   var ok=(parseInt(val,10)===t.res);
+  if(ivCheck(ok)==='retry'){ retryInput(inp); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return; }
   state.answered=true;
-  ivLog(ok, t.q+' = '+t.res);
-  if(ok){ state.score++; inp.className='type-input ok'; }
-  else{ inp.className='type-input no'; }
+  var clean=ok&&!ivAssisted();
+  ivLog(clean, t.q+' = '+t.res, ok&&!clean?'tip':null);
+  if(clean) state.score++;
+  inp.className='type-input '+(ok?'ok':'no');
   inp.blur();
-  setFeedback(ok, ok?'\u2705 Richtig!' : '\u274c '+t.q+' = '+t.res);
+  setFeedback(ok, ok?(clean?'\u2705 Richtig!':'\u2705 Richtig, mit Tipp!') : '\u274c '+t.q+' = '+t.res);
   var b=document.getElementById('typeCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -476,9 +480,60 @@ function checkRow(){
 
 /* ===== Ergebnis ===== */
 
+/* ===== Hinweise: Ableiten aus Kernaufgaben (×1, ×2, ×5, ×10) ===== */
+function hintEML(t){
+  var a=t.a, b=t.b, X=' \u00d7 ';
+  var KERN={1:1,2:1,5:1,10:1};
+  /* Kernaufgabe: direkter Merksatz */
+  function kern(n,m,nFirst){
+    var txt=nFirst? n+X+m : m+X+n;
+    if(n===1) return {tip:'Mal 1 \u00e4ndert nichts: Die Zahl bleibt gleich.', steps:[txt+' = '+m]};
+    if(n===10) return {tip:'Mal 10: H\u00e4nge an die '+m+' eine Null an.', steps:[txt+' = '+(m*10)]};
+    if(n===2) return {tip:'Mal 2 hei\u00dft verdoppeln.', steps:[m+' + '+m+' = '+(2*m)]};
+    if(n===5) return {tip:'5 mal ist die H\u00e4lfte von 10 mal.', steps:[(nFirst?'10'+X+m:m+X+'10')+' = '+(10*m), 'H\u00e4lfte von '+(10*m)+' = '+(5*m)]};
+  }
+  /* Bei 1 und 10 sofort, sonst die "schwere" Zahl zerlegen */
+  if(a===1||b===1) return kern(a===1?a:b, a===1?b:a, a===1);
+  if(a===10||b===10) return kern(a===10?a:b, a===10?b:a, a===10);
+  /* Welche Zahl wird zerlegt? Reihenfolge = leichteste Strategie zuerst */
+  var PRIO=[6,3,9,4,7,8];
+  var n=null;
+  for(var i=0;i<PRIO.length;i++){ if(a===PRIO[i]||b===PRIO[i]){ n=PRIO[i]; break; } }
+  if(n===null){ /* beide Faktoren sind 2 oder 5 */
+    var k=(a===2||a===5)?a:b; return kern(k, k===a?b:a, k===a);
+  }
+  var nFirst=(a===n), m=nFirst?b:a;
+  /* Tausch-Hinweis, wenn der andere Faktor eine Kernzahl ist (z.B. 7 × 5) */
+  if(KERN[m]){
+    var h=kern(m,n,!nFirst);
+    h.tip='Tauschaufgabe: '+(nFirst? m+X+n : n+X+m)+' ist gleich. '+h.tip;
+    return h;
+  }
+  function P(k){ return nFirst? k+X+m : m+X+k; }
+  var R=n*m;
+  switch(n){
+    case 6: return {tip:'Rechne erst '+P(5)+', dann noch einmal '+m+' dazu.', steps:[P(5)+' = '+(5*m), (5*m)+' + '+m+' = '+R]};
+    case 3: return {tip:'Rechne erst '+P(2)+', dann noch einmal '+m+' dazu.', steps:[P(2)+' = '+(2*m), (2*m)+' + '+m+' = '+R]};
+    case 9: return {tip:'Rechne erst '+P(10)+', dann einmal '+m+' weniger.', steps:[P(10)+' = '+(10*m), (10*m)+' \u2212 '+m+' = '+R]};
+    case 4: return {tip:'4 mal ist das Doppelte von 2 mal. Rechne erst '+P(2)+'.', steps:[P(2)+' = '+(2*m), (2*m)+' + '+(2*m)+' = '+R]};
+    case 7: return {tip:'Zerlege in '+P(5)+' und '+P(2)+'.', steps:[P(5)+' = '+(5*m), P(2)+' = '+(2*m), (5*m)+' + '+(2*m)+' = '+R]};
+    case 8: return {tip:'Rechne erst '+P(10)+', dann '+P(2)+' weniger.', steps:[P(10)+' = '+(10*m), P(2)+' = '+(2*m), (10*m)+' \u2212 '+(2*m)+' = '+R]};
+  }
+  return null;
+}
+
+/* Zweiter Versuch: Feld leeren, rot markieren bis zur neuen Eingabe */
+function retryInput(inp){
+  inp.className='type-input no'; inp.value='';
+  inp.addEventListener('input',function f(){ inp.className='type-input'; inp.removeEventListener('input',f); });
+  try{ inp.focus(); }catch(e){}
+}
+
 /* ===== Init ===== */
 buildTopicGrid();
 UebioIV.init({
+  hint:function(t){ return hintEML(t); },
+  hintModes:['quiz','type'],
   app:'einmaleins',
   retry:['quiz','type','row'],   /* Zuordnen hat keine Einzelaufgaben */
   praise:{

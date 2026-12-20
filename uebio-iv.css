@@ -152,3 +152,26 @@ body.iv.s-englisch{
 .iv-more{color:var(--iv-sub);font-weight:800;font-size:.85rem;align-self:center}
 .iv-newbest{font-size:.82rem;font-weight:900;color:#b45309;background:#fef3c7;border-radius:20px;padding:4px 12px}
 .iv-newbest[hidden]{display:none}
+
+/* ------------------------------------------------ 8 Hinweise
+   Bewusst neutral-warm (Bernstein) statt Fachfarbe: Hilfe soll sich in
+   jedem Fach gleich anfühlen und nicht mit Richtig/Falsch verwechselt werden. */
+.iv-hint{margin-top:14px}
+/* Mit Tipp-Bereich wächst die Karte nicht mehr: Tipp sitzt direkt unter der
+   Aufgabe, die Knöpfe bleiben über .q-actions{margin-top:auto} unten. */
+body.iv .q-card:has(+ .iv-hint:not([hidden])){flex:0 0 auto}
+.iv-hint[hidden]{display:none}
+.iv-hint-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:20px;border:2px solid #fde68a;background:#fffbeb;color:#92400e;font-family:Nunito,sans-serif;font-weight:800;font-size:.85rem;cursor:pointer}
+.iv-hint-btn[hidden]{display:none}
+.iv-hint-btn:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.iv-hint-panel{background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:12px 14px;animation:fade .25s ease}
+.iv-hint-panel[hidden]{display:none}
+.iv-hint-tip{font-weight:800;color:#92400e;font-size:.98rem;line-height:1.45}
+.iv-hint-h{margin-top:10px;font-size:.72rem;font-weight:900;color:#b45309;text-transform:uppercase;letter-spacing:.6px}
+.iv-hint-steps{list-style:none;margin-top:6px;display:flex;flex-direction:column;gap:5px}
+.iv-hint-steps li{font-weight:900;font-size:1.2rem;color:var(--iv-ink);opacity:0;animation:ivstep .35s ease forwards}
+@keyframes ivstep{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.iv-hint-steps li{animation:none;opacity:1}}
+.iv-miss.tip{border-color:#fde68a}
+.iv-miss small{font-size:.75rem}
+.quiz-opt.no.disabled{opacity:.6}
