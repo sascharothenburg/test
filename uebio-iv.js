@@ -215,10 +215,16 @@
   function showTip() { q.help = true; renderHint(false); }
   /* Antwort auswerten: erster Fehler -> Tipp + zweiter Versuch */
   function ivCheck(ok) {
-    if (ok) { if (q.help || q.tries) { /* Tipp war schon offen: Lösungsweg zur Bestätigung */ renderHint(true); } return 'done'; }
+    var b = $('ivHintBtn');
+    if (ok) {
+      if (q.help || q.tries) renderHint(true);   /* Tipp war offen: Lösungsweg zur Bestätigung */
+      if (b) b.hidden = true;
+      return 'done';
+    }
     q.tries++;
     if (q.tries === 1 && hintFor()) { q.help = true; renderHint(false); return 'retry'; }
     if (hintFor()) renderHint(true);
+    if (b) b.hidden = true;
     return 'done';
   }
   function ivAssisted() { return q.help || q.tries > 0; }
@@ -367,5 +373,5 @@
   G.ivLog = ivLog;
   G.ivCheck = ivCheck;
   G.ivAssisted = ivAssisted;
-  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.1' };
+  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.2' };
 })(window);
