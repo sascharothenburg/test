@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://uebio.de/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="app-shell.css">
-<link rel="stylesheet" href="uebio-iv.css?v=1.2">
+<link rel="stylesheet" href="uebio-iv.css?v=1.3">
 <style>
 /* Nur app-eigene Elemente – alles Gemeinsame steht in uebio-iv.css */
 /* Reihe füllen */
@@ -34,7 +34,7 @@
 .row-gap.no{border-color:var(--no-line);background:var(--no-soft);color:var(--no)}
 .row-fixed{font-weight:900;color:var(--acc-dark)}
 </style>
-<script src="uebio-iv.js?v=1.2"></script>
+<script src="uebio-iv.js?v=1.3"></script>
 <script src="back-button.js"></script>
 </head>
 <body class="s-mathe iv">
@@ -355,6 +355,7 @@ function matchClick(el,side,key){
     document.getElementById('progTxt').textContent='Paare: '+matchState.found+'/'+matchState.pairs;
     if(matchState.found>=matchState.pairs){
       state.score=matchState.pairs; state.total=matchState.pairs+matchState.errors;
+      matchState.set.forEach(function(o,i){ ivLogItem(!(matchState.missed&&matchState.missed[i]), o.q+' = '+o.res, o); });
       document.getElementById('scorePill').innerHTML='\u2713 '+state.score;
       setFeedback(true,'\ud83c\udf89 Alle Paare gefunden!');
       var b=document.createElement('button'); b.className='act-btn act-primary'; b.textContent='Weiter';
@@ -363,6 +364,7 @@ function matchClick(el,side,key){
     }
   } else {
     matchState.errors++;
+    (matchState.missed=matchState.missed||{})[lk]=1;
     el.classList.add('wrong');
     var le=matchState.leftSel.el; le.classList.add('wrong');
     setTimeout(function(){el.classList.remove('wrong'); le.classList.remove('wrong','sel'); matchState.leftSel=null;},450);
@@ -535,7 +537,8 @@ UebioIV.init({
   hint:function(t){ return hintEML(t); },
   hintModes:['quiz','type'],
   app:'einmaleins',
-  retry:['quiz','type','row'],   /* Zuordnen hat keine Einzelaufgaben */
+  retry:['quiz','type','row'],
+  retryMode:{match:'quiz'},     /* Fehler aus Zuordnen als "Antwort w\u00e4hlen" \u00fcben */
   praise:{
     top:'Super! Du kannst das Einmaleins richtig gut!',
     good:'Sehr gut! Fast alles richtig \u2013 weiter so!',

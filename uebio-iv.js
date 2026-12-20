@@ -26,6 +26,10 @@
      ivAssisted()      true, wenn für diese Aufgabe Hilfe genutzt wurde
                        (Tipp-Knopf oder zweiter Versuch) -> kein Punkt.
      ivLog(ok,label,'tip')  'tip' markiert "mit Tipp gelöst" im Rückblick
+     ivLogItem(ok,label,item)  Einzelwertung innerhalb EINER Aufgabe (Zuordnen:
+                       jedes Paar einzeln). Mit cfg.retryMode {match:'quiz'}
+                       übt die Fehler-Runde diese Paare in einer anderen Übungsart.
+     ivUseHelp()       App-eigene Hilfe genutzt (z.B. Buchstabe vorgeben) -> kein Punkt
 
    Vertrag mit der App (bewusst schlank, damit die bisherigen Apps fast
    unverändert bleiben):
@@ -55,7 +59,9 @@
     onShow: null,               // Zusatz-Hook bei Bildschirmwechsel
     prepareRetry: null,         // Aufgabe vor der Fehler-Runde zurücksetzen (z.B. Merker löschen)
     hint: null,                 // function(item, mode) -> {tip:'…', steps:['…', …]} oder null
-    hintModes: null             // Übungsarten mit Hinweisen (null = alle, für die hint etwas liefert)
+    hintModes: null,            // Übungsarten mit Hinweisen (null = alle, für die hint etwas liefert)
+    retryMode: null,            // z.B. {match:'quiz'}: Fehler aus "Zuordnen" werden als "Antwort wählen" geübt
+    hintTitle: 'So rechnest du:' // Überschrift über dem Lösungsweg
   };
   var DEFAULT_PRAISE = {
     top:  'Super! Das kannst du richtig gut!',
@@ -68,6 +74,8 @@
   var isRetry = false;   // läuft gerade eine Fehler-Runde?
   var current = 'scr-start';
   var q = { tries: 0, help: false, h: null };   // Zustand der aktuellen Aufgabe
+  var itemNo = 0;        // Zähler für Einzelwertungen (ivLogItem)
+  var baseMode = null;   // Übungsart vor einer Fehler-Runde in anderer Übungsart
   var STORE = function () { return 'uebio.iv.' + cfg.app; };
 
   function $(id) { return document.getElementById(id); }
@@ -142,8 +150,8 @@
     for (var i = 0; i < all.length; i++) all[i].classList.remove('active');
     $(scr).classList.add('active');
     /* Neue Runde beginnt, wenn die Übung von außen betreten wird. */
-    if (scr === 'scr-quiz' && current !== 'scr-quiz') log = {};
-    if (scr === 'scr-start') { isRetry = false; decorate(); }
+    if (scr === 'scr-quiz' && current !== 'scr-quiz') { log = {}; itemNo = 0; }
+    if (scr === 'scr-start') { isRetry = false; if (baseMode) { st().mode = baseMode; baseMode = null; } decorate(); }
     current = scr;
     if (typeof cfg.onShow === 'function') cfg.onShow(scr);
   }
@@ -182,6 +190,10 @@
     log[s.idx] = { ok: !!ok, label: label == null ? '' : String(label), item: s.queue[s.idx], tip: mark === 'tip' };
   }
 
+  function ivLogItem(ok, label, item) {
+    log[100000 + (itemNo++)] = { ok: !!ok, label: label == null ? '' : String(label), item: item, tip: false };
+  }
+
   /* ---------------------------------------------------------- Hinweise */
   function hintFor() {
     var s = st();
@@ -202,7 +214,7 @@
     var panel = $('ivHintPanel');
     var html = '<div class="iv-hint-tip">\ud83d\udca1 ' + esc(h.tip || '') + '</div>';
     if (withSteps && h.steps && h.steps.length) {
-      html += '<div class="iv-hint-h">So rechnest du:</div><ol class="iv-hint-steps">';
+      html += '<div class="iv-hint-h">' + esc(cfg.hintTitle) + '</div><ol class="iv-hint-steps">';
       h.steps.forEach(function (st_, i) {
         html += '<li style="animation-delay:' + (i * 0.35) + 's">' + esc(st_) + '</li>';
       });
@@ -228,6 +240,7 @@
     return 'done';
   }
   function ivAssisted() { return q.help || q.tries > 0; }
+  function ivUseHelp() { q.help = true; }
 
   function wrongItems() {
     var out = [];
@@ -239,6 +252,7 @@
 
   function showResult() {
     var s = st();
+    if (baseMode) { s.mode = baseMode; baseMode = null; }   /* nach Fehler-Runde in anderer Übungsart */
     show('scr-result');
     var pct = s.total ? Math.round(s.score / s.total * 100) : 0;
     $('rScore').textContent = s.score + ' / ' + s.total;
@@ -270,7 +284,7 @@
     if (wrong.length > MAX) html += '<span class="iv-more">+ ' + (wrong.length - MAX) + ' weitere</span>';
     list.innerHTML = html;
     box.hidden = !html;
-    var canRetry = !cfg.retry || cfg.retry.indexOf(s.mode) >= 0;
+    var canRetry = !cfg.retry || cfg.retry.indexOf(s.mode) >= 0 || !!(cfg.retryMode && cfg.retryMode[s.mode]);
     btn.hidden = !canRetry;
     btn.textContent = wrong.length === 1 ? 'Diese Aufgabe nochmal \u00fcben' : 'Diese ' + wrong.length + ' Aufgaben nochmal \u00fcben';
   }
@@ -280,6 +294,8 @@
     var items = wrongItems().map(function (w) { return w.item; });
     if (typeof cfg.prepareRetry === 'function') items = items.map(function (it) { return cfg.prepareRetry(it) || it; });
     if (!items.length) return;
+    var alt = cfg.retryMode && cfg.retryMode[s.mode];
+    if (alt) { baseMode = s.mode; s.mode = alt; }
     s.queue = shuffle(items);
     s.idx = 0; s.score = 0; s.total = s.queue.length; s.answered = false;
     isRetry = true;
@@ -373,5 +389,7 @@
   G.ivLog = ivLog;
   G.ivCheck = ivCheck;
   G.ivAssisted = ivAssisted;
-  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.2' };
+  G.ivLogItem = ivLogItem;
+  G.ivUseHelp = ivUseHelp;
+  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.3' };
 })(window);

@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://uebio.de/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="app-shell.css">
-<link rel="stylesheet" href="uebio-iv.css?v=1.2">
+<link rel="stylesheet" href="uebio-iv.css?v=1.3">
 <style>
 /* Nur app-eigene Elemente und Abweichungen – Gemeinsames steht in uebio-iv.css */
 /* Startbildschirm */
@@ -42,6 +42,7 @@
 .dnd-chip{background:#fff;border:2.5px solid #ede9fe;border-radius:13px;padding:14px;font-weight:800;font-size:1.05rem;text-align:center;cursor:grab;touch-action:none;transition:.12s}
 .dnd-chip:active{cursor:grabbing}
 .dnd-chip.dragging{opacity:.4}
+.dnd-chip.out{opacity:.3;pointer-events:none;text-decoration:line-through}
 .dnd-chip.flying{position:fixed;z-index:1000;pointer-events:none;box-shadow:0 10px 30px rgba(124,58,237,.35)}
 /* Buchstaben ordnen */
 .scr-img{text-align:center;margin-bottom:8px}
@@ -53,13 +54,17 @@
 .tile:hover{border-color:#c4b5fd}
 .tile.placed{background:#ede9fe;border-color:#7c3aed;color:#6d28d9}
 .tile-pool{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+/* .tile ist in app-shell.css die große Fach-Kachel der Startseite (min-height,
+   weiße Schrift, Verlauf). Für die Buchstaben-Kacheln hier zurücksetzen. */
+.build-zone .tile,.tile-pool .tile{min-height:0;color:var(--iv-ink);box-shadow:none;overflow:visible;text-align:center;flex-direction:row;letter-spacing:0}
+.build-zone .tile.placed{color:#6d28d9}
 /* Eintippen */
 .type-img{text-align:center;margin-bottom:10px}
 .type-img img{width:100px;height:100px;object-fit:contain}
 .type-img .te{font-size:4rem}
 .type-input{width:100%;padding:15px;border:2.5px solid #ede9fe;border-radius:14px;font-family:Nunito,sans-serif;font-size:1.3rem;font-weight:800;text-align:center;color:#1e1b4b;background:#faf8ff;outline:none;-webkit-user-select:text;user-select:text}
 </style>
-<script src="uebio-iv.js?v=1.2"></script>
+<script src="uebio-iv.js?v=1.3"></script>
 </head>
 <body class="s-englisch iv">
 <div class="app">
@@ -387,6 +392,7 @@ function matchClick(el,side,key){
     document.getElementById('progTxt').textContent='Paare: '+matchState.found+'/'+matchState.pairs;
     if(matchState.found>=matchState.pairs){
       state.score=matchState.pairs; state.total=matchState.pairs+matchState.errors;
+      matchState.set.forEach(function(o,i){ ivLogItem(!(matchState.missed&&matchState.missed[i]), o.de+' = '+o.en, o); });
       document.getElementById('scorePill').innerHTML='\u2713 '+state.score;
       setFeedback(true,'\ud83c\udf89 Alle Paare gefunden!');
       var b=document.createElement('button'); b.className='act-btn act-primary'; b.textContent='Weiter';
@@ -396,6 +402,7 @@ function matchClick(el,side,key){
   } else {
     // falsch -> kurz rot zeigen
     matchState.errors++;
+    (matchState.missed=matchState.missed||{})[lk]=1;
     el.classList.add('wrong');
     var le=matchState.leftSel.el; le.classList.add('wrong');
     setTimeout(function(){el.classList.remove('wrong'); le.classList.remove('wrong','sel'); matchState.leftSel=null;},450);
@@ -456,11 +463,16 @@ function attachDrag(chip,o,correct){
 function point(e){ var t=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0]); return t?{x:t.clientX,y:t.clientY}:{x:e.clientX,y:e.clientY}; }
 function checkDnD(o,correct){
   if(state.answered) return;
-  state.answered=true;
   var ok=(o.en===correct.en);
-  if(ok) state.score++;
-  ivLog(ok, correct.de+' = '+correct.en);
-  setFeedback(ok, ok?'\u2705 Richtig! '+correct.en:'\u274c Das war "'+o.en+'". Richtig: '+correct.en);
+  if(ivCheck(ok)==='retry'){
+    document.querySelectorAll('#dndOpts .dnd-chip').forEach(function(c){ if(c.dataset.en===o.en) c.classList.add('out'); });
+    setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
+  state.answered=true;
+  var clean=ok&&!ivAssisted();
+  if(clean) state.score++;
+  ivLog(clean, correct.de+' = '+correct.en, ok&&!clean?'tip':null);
+  setFeedback(ok, ok?(clean?'\u2705 Richtig! ':'\u2705 Richtig, mit Tipp! ')+correct.en:'\u274c Das war "'+o.en+'". Richtig: '+correct.en);
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.addEventListener('click',nextQuestion);
@@ -512,8 +524,10 @@ function renderScrambleTiles(){
     check.addEventListener('click',checkScramble);
     act.appendChild(check);
   } else {
-    var hint=document.createElement('button'); hint.className='act-btn act-ghost'; hint.textContent='Tipp: erster Buchstabe';
+    var hint=document.createElement('button'); hint.className='act-btn act-ghost'; hint.textContent='N\u00e4chster Buchstabe';
     hint.addEventListener('click',function(){
+      if(state.answered) return;
+      ivUseHelp();
       // ersten fehlenden korrekten Buchstaben setzen
       var needed=scrState.target[scrState.built.length];
       var cand=scrState.poolLetters.filter(function(x){return !x.used && x.ch===needed;})[0];
@@ -526,10 +540,18 @@ function checkScramble(){
   if(state.answered) return;
   var built=scrState.built.map(function(x){return x.ch;}).join('');
   var ok=(built.toLowerCase()===scrState.target.toLowerCase());
+  if(ivCheck(ok)==='retry'){
+    /* zweiter Versuch: alles zurück, erster Buchstabe liegt schon richtig */
+    scrState.poolLetters.forEach(function(x){ x.used=false; }); scrState.built=[];
+    var first=scrState.poolLetters.filter(function(x){ return x.ch===scrState.target[0]; })[0];
+    if(first){ first.used=true; scrState.built.push(first); }
+    renderScrambleTiles(); setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
   state.answered=true;
-  ivLog(ok, scrState.word.de+' = '+scrState.word.en);
-  if(ok) state.score++;
-  setFeedback(ok, ok?'\u2705 Richtig! '+scrState.word.en : '\u274c Richtig w\u00e4re: '+scrState.word.en);
+  var clean=ok&&!ivAssisted();
+  ivLog(clean, scrState.word.de+' = '+scrState.word.en, ok&&!clean?'tip':null);
+  if(clean) state.score++;
+  setFeedback(ok, ok?(clean?'\u2705 Richtig! ':'\u2705 Richtig, mit Tipp! ')+scrState.word.en : '\u274c Richtig w\u00e4re: '+scrState.word.en);
   var act=document.getElementById('qActions'); act.innerHTML='';
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
@@ -556,12 +578,19 @@ function checkType(w,inp){
   var val=inp.value.trim().toLowerCase();
   if(!val) return;
   var ok=(val===w.en.toLowerCase());
+  if(ivCheck(ok)==='retry'){
+    inp.className='type-input no'; inp.value='';
+    inp.addEventListener('input',function f(){ inp.className='type-input'; inp.removeEventListener('input',f); });
+    try{ inp.focus(); }catch(e){}
+    setFeedback(false,'\u274c Noch nicht. Lies den Tipp und versuch es nochmal!'); return;
+  }
   state.answered=true;
-  ivLog(ok, w.de+' = '+w.en);
-  if(ok){ state.score++; inp.className='type-input ok'; }
-  else{ inp.className='type-input no'; }
+  var clean=ok&&!ivAssisted();
+  ivLog(clean, w.de+' = '+w.en, ok&&!clean?'tip':null);
+  if(clean) state.score++;
+  inp.className='type-input '+(ok?'ok':'no');
   inp.blur();
-  setFeedback(ok, ok?'\u2705 Richtig!' : '\u274c Richtig: '+w.en);
+  setFeedback(ok, ok?(clean?'\u2705 Richtig!':'\u2705 Richtig, mit Tipp!') : '\u274c Richtig: '+w.en);
   var b=document.getElementById('typeCheck');
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
   b.onclick=nextQuestion;
@@ -569,11 +598,66 @@ function checkType(w,inp){
 
 /* ===== Ergebnis ===== */
 
+/* ===== Hinweise: Vokabeln =====
+   1. Fehler: Anfangsbuchstabe + Länge (y _ _ _ _ _)
+   2. Fehler: Wort, Silben (bei mehrsilbigen Wörtern), Merkhilfe (nur wo sie
+      wirklich trägt – meist die Ähnlichkeit zum deutschen Wort), sonst buchstabiert. */
+var EN_HELP={
+  /* Silben */
+  yellow:['yel \u00b7 low'], orange:['or \u00b7 ange','Fast wie im Deutschen: Orange.'], purple:['pur \u00b7 ple'],
+  seven:['se \u00b7 ven','Klingt \u00e4hnlich wie \u201esieben\u201c.'], eleven:['e \u00b7 le \u00b7 ven','Steckt ein bisschen \u201eelf\u201c drin.'],
+  twenty:['twen \u00b7 ty','Beginnt wie \u201etwo\u201c \u2013 zwei Zehner.'], hundred:['hun \u00b7 dred','Klingt fast wie \u201ehundert\u201c.'],
+  rabbit:['rab \u00b7 bit'], apple:['ap \u00b7 ple','Fast wie \u201eApfel\u201c.'], water:['wa \u00b7 ter','Fast wie \u201eWasser\u201c.'],
+  banana:['ba \u00b7 na \u00b7 na','Wie \u201eBanane\u201c \u2013 nur mit a am Ende.'], pizza:['piz \u00b7 za','Genau wie im Deutschen.'],
+  'ice cream':['ice \u00b7 cream','ice hei\u00dft Eis, cream hei\u00dft Creme.'],
+  sister:['sis \u00b7 ter','\u00c4hnlich wie \u201eSchwester\u201c.'], brother:['bro \u00b7 ther','Fast wie \u201eBruder\u201c.'],
+  baby:['ba \u00b7 by','Genau wie im Deutschen.'], grandma:['grand \u00b7 ma','grand + ma (Mama).'], grandpa:['grand \u00b7 pa','grand + pa (Papa).'],
+  family:['fa \u00b7 mi \u00b7 ly','Wie \u201eFamilie\u201c \u2013 am Ende mit y.'], finger:['fin \u00b7 ger','Genau wie im Deutschen.'],
+  pencil:['pen \u00b7 cil','Beginnt wie \u201epen\u201c (Stift).'], ruler:['ru \u00b7 ler'], teacher:['tea \u00b7 cher'],
+  rubber:['rub \u00b7 ber','rubber hei\u00dft auch Gummi.'], paper:['pa \u00b7 per','Fast wie \u201ePapier\u201c.'],
+  jacket:['jack \u00b7 et','Fast wie \u201eJacke\u201c.'], trousers:['trou \u00b7 sers'],
+  /* einsilbig, nur Merkhilfe */
+  red:['','\u00c4hnlich wie \u201erot\u201c.'], blue:['','Klingt wie \u201eblau\u201c.'], green:['','Fast wie \u201egr\u00fcn\u201c.'],
+  brown:['','Fast wie \u201ebraun\u201c.'], grey:['','\u00c4hnlich wie \u201egrau\u201c.'], white:['','\u00c4hnlich wie \u201ewei\u00df\u201c.'],
+  gold:['','Genau wie im Deutschen.'], pink:['','Wie im Deutschen: pink.'],
+  two:['','Klingt wie \u201etu\u201c.'], three:['','\u00c4hnlich wie \u201edrei\u201c.'], four:['','Klingt \u00e4hnlich wie \u201evier\u201c.'],
+  five:['','\u00c4hnlich wie \u201ef\u00fcnf\u201c.'], six:['','\u00c4hnlich wie \u201esechs\u201c.'], eight:['','\u00c4hnlich wie \u201eacht\u201c.'],
+  nine:['','\u00c4hnlich wie \u201eneun\u201c.'], ten:['','\u00c4hnlich wie \u201ezehn\u201c.'], twelve:['','\u00c4hnlich wie \u201ezw\u00f6lf\u201c.'],
+  cat:['','\u00c4hnlich wie \u201eKatze\u201c.'], mouse:['','Klingt wie \u201eMaus\u201c.'], cow:['','Klingt fast wie \u201eKuh\u201c.'],
+  fish:['','Fast wie \u201eFisch\u201c.'], sheep:['','\u00c4hnlich wie \u201eSchaf\u201c.'], frog:['','\u00c4hnlich wie \u201eFrosch\u201c.'], bear:['','Klingt fast wie \u201eB\u00e4r\u201c.'],
+  milk:['','Fast wie \u201eMilch\u201c.'], bread:['','\u00c4hnlich wie \u201eBrot\u201c.'], egg:['','\u00c4hnlich wie \u201eEi\u201c.'],
+  cheese:['','\u00c4hnlich wie \u201eK\u00e4se\u201c.'], rice:['','Klingt wie \u201eReis\u201c.'],
+  friend:['','\u00c4hnlich wie \u201eFreund\u201c.'], dad:['','Kurz f\u00fcr \u201eDaddy\u201c.'], mum:['','Kurz f\u00fcr \u201eMummy\u201c.'],
+  hand:['','Genau wie im Deutschen.'], arm:['','Genau wie im Deutschen.'], nose:['','\u00c4hnlich wie \u201eNase\u201c.'],
+  foot:['','Klingt fast wie \u201eFu\u00df\u201c.'], mouth:['','\u00c4hnlich wie \u201eMund\u201c.'], hair:['','\u00c4hnlich wie \u201eHaar\u201c.'],
+  ear:['','Klingt fast wie \u201eOhr\u201c.'], tooth:['','\u00c4hnlich wie \u201eZahn\u201c.'],
+  book:['','\u00c4hnlich wie \u201eBuch\u201c.'], school:['','Wie \u201eSchule\u201c \u2013 mit sch geschrieben, aber sk gesprochen.'],
+  clock:['','Klingt wie \u201eGlocke\u201c.'],
+  hat:['','\u00c4hnlich wie \u201eHut\u201c.'], shoe:['','\u00c4hnlich wie \u201eSchuh\u201c.']
+};
+function enPattern(w){
+  return w.split('').map(function(ch,i){ return ch===' ' ? '\u00a0\u00a0' : (i===0?ch:'_'); }).join(' ');
+}
+function hintEN(w){
+  if(!w || !w.en) return null;
+  var en=w.en, n=en.replace(/\s/g,'').length, h=EN_HELP[en]||[];
+  var tip='Das Wort beginnt mit \u201e'+en[0]+'\u201c und hat '+n+' Buchstaben: '+enPattern(en);
+  var steps=[w.de+' = '+en];
+  if(h[0]) steps.push('Silben: '+h[0]);
+  else steps.push('Buchstabiert: '+en.replace(/\s/g,'').split('').join(' \u2013 '));
+  if(h[1]) steps.push('Merkhilfe: '+h[1]);
+  return {tip:tip, steps:steps};
+}
+
 /* ===== Init ===== */
 buildTopicGrid();
 UebioIV.init({
   app:'english',
   retry:['dnd','scramble','type'],
+  retryMode:{match:'dnd'},       /* Fehler aus Zuordnen als "R\u00fcberschieben" \u00fcben */
+  hint:function(w){ return hintEN(w); },
+  hintModes:['dnd','scramble','type'],
+  hintTitle:'So merkst du es dir:',
   praise:{
     top:'Fantastic! Du kannst die W\u00f6rter richtig gut!',
     good:'Well done! Fast alles richtig \u2013 weiter so!',
