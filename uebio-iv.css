@@ -33,6 +33,8 @@ body.iv{
 body.iv.s-deutsch{
   --acc-dark:#b91c1c; --acc-pale:#fff7f7; --acc-edge:#fee2e2; --acc-off:#f3c4c4; --acc-foot:#e6a4a4;
   --acc-glow:rgba(220,38,38,.28); --acc-glow-soft:rgba(220,38,38,.16);
+  /* Markierung in Blau (wie die Schreiblinien), Rot bleibt für "falsch" */
+  --sel:#1d4ed8; --sel-soft:#dbeafe; --sel-ink:#1e3a8a;
 }
 /* Englisch: Violett, Werte aus der bisherigen interaktiv-english.html */
 body.iv.s-englisch{
@@ -112,6 +114,11 @@ body.iv.s-englisch{
 .num-chip{min-width:52px;height:50px;padding:0 10px;border-radius:12px;border:2.5px solid var(--acc-edge);background:#fff;font-weight:900;font-size:1.3rem;color:var(--iv-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.12s}
 .num-chip:hover{border-color:var(--acc-line)}
 .num-chip.used{opacity:.35;pointer-events:none}
+/* Auswahl: eigene Farbe, damit sie nie mit Falsch (rot) verwechselt wird */
+.num-chip.filled{border-color:var(--sel,var(--acc2));background:var(--sel-soft,var(--acc-soft));color:var(--sel-ink,var(--acc-dark));transform:scale(1.04)}
+.num-chip.ok{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
+.num-chip.no{border-color:var(--no-line);background:var(--no-soft);color:var(--no)}
+.num-chip.disabled{cursor:default}
 
 /* Eintippen */
 .type-input{width:100%;padding:15px;border:2.5px solid var(--acc-edge);border-radius:14px;font-family:Nunito,sans-serif;font-size:1.6rem;font-weight:900;text-align:center;color:var(--iv-ink);background:var(--acc-pale);outline:none;-webkit-user-select:text;user-select:text}

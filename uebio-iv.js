@@ -391,5 +391,5 @@
   G.ivAssisted = ivAssisted;
   G.ivLogItem = ivLogItem;
   G.ivUseHelp = ivUseHelp;
-  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.3' };
+  G.UebioIV = { init: init, decorate: decorate, bestFor: bestFor, retryWrong: retryWrong, version: '1.4' };
 })(window);
