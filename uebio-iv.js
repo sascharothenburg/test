@@ -45,7 +45,8 @@
     praise: null,               // {top, good, mid, low} – Lobtexte (HTML erlaubt)
     topicOf: function (s) { return s.topic; }, // Thema für Bestwert-Speicher
     topicAttr: 'topic',         // data-Attribut der Themen-Kacheln
-    onShow: null                // Zusatz-Hook bei Bildschirmwechsel
+    onShow: null,               // Zusatz-Hook bei Bildschirmwechsel
+    prepareRetry: null          // Aufgabe vor der Fehler-Runde zurücksetzen (z.B. Merker löschen)
   };
   var DEFAULT_PRAISE = {
     top:  'Super! Das kannst du richtig gut!',
@@ -204,7 +205,7 @@
     var wrong = wrongItems();
     var box = $('ivReview'), list = $('ivReviewList'), btn = $('ivRetryBtn');
     if (!box) return;
-    if (!wrong.length) { box.hidden = true; btn.hidden = true; return; }
+    if (!wrong.length) { list.innerHTML = ''; box.hidden = true; btn.hidden = true; return; }
     var MAX = 8, html = '';
     wrong.slice(0, MAX).forEach(function (w) {
       if (w.label) html += '<span class="iv-miss">' + esc(w.label) + '</span>';
@@ -220,6 +221,7 @@
   function retryWrong() {
     var s = st();
     var items = wrongItems().map(function (w) { return w.item; });
+    if (typeof cfg.prepareRetry === 'function') items = items.map(function (it) { return cfg.prepareRetry(it) || it; });
     if (!items.length) return;
     s.queue = shuffle(items);
     s.idx = 0; s.score = 0; s.total = s.queue.length; s.answered = false;

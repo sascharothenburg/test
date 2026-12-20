@@ -19,51 +19,19 @@
 <meta property="og:image" content="https://uebio.de/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="app-shell.css">
+<link rel="stylesheet" href="uebio-iv.css">
 <style>
-
-.hdr-btns{display:flex;gap:8px;margin-top:6px;align-items:center}
-.hdr-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 12px;background:rgba(255,255,255,.25);border-radius:20px;color:#fff;font-family:Nunito,sans-serif;font-size:.72rem;font-weight:800;text-decoration:none;cursor:pointer;border:none}
-.hdr-btn.hide{display:none}
-.main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px;display:flex;flex-direction:column}
-@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* Nur app-eigene Elemente und Abweichungen – Gemeinsames steht in uebio-iv.css */
 /* Startbildschirm */
-.intro{font-size:.92rem;color:#6b7280;margin-bottom:18px;line-height:1.5;font-weight:600}
-.sect-label{font-size:.72rem;font-weight:900;color:#7c3aed;text-transform:uppercase;letter-spacing:.6px;margin:14px 2px 9px}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.choice{background:#faf8ff;border:2px solid #ede9fe;border-radius:16px;padding:16px 12px;cursor:pointer;text-align:center;transition:.15s;display:flex;flex-direction:column;align-items:center;gap:7px}
-.choice:hover{border-color:#c4b5fd;transform:translateY(-2px)}
-.choice.sel{border-color:#7c3aed;background:#f3eeff;box-shadow:0 4px 14px rgba(124,58,237,.18)}
-.choice .ico{font-size:1.9rem;line-height:1}
-.choice .nm{font-weight:800;font-size:.92rem}
-.choice .ds{font-size:.7rem;color:#8b7fb0;font-weight:600;line-height:1.25}
-.topic-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
 .topic-b{background:#faf8ff;border:2px solid #ede9fe;border-radius:13px;padding:11px 6px;cursor:pointer;text-align:center;font-weight:800;font-size:.82rem;transition:.15s}
-.topic-b:hover{border-color:#c4b5fd}
-.topic-b.sel{border-color:#7c3aed;background:#f3eeff;color:#6d28d9}
-.topic-b .te{display:block;font-size:1.3rem;margin-bottom:3px}
-.start-btn{margin-top:16px;width:100%;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#6d28d9,#7c3aed);color:#fff;font-family:Nunito,sans-serif;font-size:1.05rem;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,.3)}
-.start-btn:disabled{background:#d1c7ed;box-shadow:none;cursor:not-allowed}
-/* Fortschrittsleiste */
-.progress-wrap{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-.progress-bar{flex:1;height:10px;background:#ede9fe;border-radius:6px;overflow:hidden}
-.progress-fill{height:100%;background:linear-gradient(90deg,#7c3aed,#a78bfa);border-radius:6px;transition:width .35s ease;width:0%}
-.progress-txt{font-size:.78rem;font-weight:800;color:#7c3aed;white-space:nowrap}
-.score-pill{font-size:.78rem;font-weight:800;color:#16a34a;white-space:nowrap}
 /* Aufgaben-Karten */
-.q-card{flex:1;display:flex;flex-direction:column}
-.q-prompt{font-size:.82rem;font-weight:800;color:#8b7fb0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
 .q-de{font-size:1.05rem;font-weight:700;color:#6b7280;margin-bottom:4px}
 /* Zuordnen */
-.match-cols{display:flex;gap:14px;flex:1}
 .match-col{flex:1;display:flex;flex-direction:column;gap:9px}
 .match-item{background:#faf8ff;border:2.5px solid #ede9fe;border-radius:13px;padding:8px 12px;cursor:pointer;font-weight:800;font-size:1rem;text-align:center;display:flex;align-items:center;justify-content:center;gap:11px;height:56px;box-sizing:border-box;transition:.12s}
 .match-item .mi-ico{width:32px;height:32px;flex:0 0 32px;object-fit:contain;display:inline-flex;align-items:center;justify-content:center}
 .match-item .mi-ico svg{width:100%;height:100%}
 .match-item .mi-word{flex:0 1 auto;min-width:0;word-break:break-word}
-.match-item.sel{border-color:#7c3aed;background:#ede9fe;transform:scale(1.03)}
-.match-item.done{border-color:#86efac;background:#f0fdf4;color:#16a34a;cursor:default;opacity:.75}
-.match-item.wrong{border-color:#fca5a5;background:#fef2f2;animation:shake .4s}
-@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 /* Drag & Drop */
 .dnd-target{background:#faf8ff;border:3px dashed #c4b5fd;border-radius:20px;padding:20px;text-align:center;margin-bottom:18px;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
 .dnd-target img{width:90px;height:90px;object-fit:contain}
@@ -90,28 +58,8 @@
 .type-img img{width:100px;height:100px;object-fit:contain}
 .type-img .te{font-size:4rem}
 .type-input{width:100%;padding:15px;border:2.5px solid #ede9fe;border-radius:14px;font-family:Nunito,sans-serif;font-size:1.3rem;font-weight:800;text-align:center;color:#1e1b4b;background:#faf8ff;outline:none;-webkit-user-select:text;user-select:text}
-.type-input:focus{border-color:#7c3aed}
-.type-input.ok{border-color:#86efac;background:#f0fdf4;color:#16a34a}
-.type-input.no{border-color:#fca5a5;background:#fef2f2;color:#dc2626}
-/* Feedback + Buttons */
-.feedback{text-align:center;font-weight:900;font-size:1.15rem;min-height:30px;margin:14px 0 4px;opacity:0;transition:.2s}
-.feedback.show{opacity:1}
-.feedback.ok{color:#16a34a}
-.feedback.no{color:#dc2626}
-.q-actions{display:flex;gap:10px;margin-top:auto;padding-top:14px}
-.act-btn{flex:1;padding:15px;border:none;border-radius:14px;font-family:Nunito,sans-serif;font-size:1rem;font-weight:900;cursor:pointer}
-.act-primary{background:linear-gradient(135deg,#6d28d9,#7c3aed);color:#fff}
-.act-primary:disabled{background:#d1c7ed;cursor:not-allowed}
-.act-ghost{background:#f3eeff;color:#7c3aed;border:2px solid #ede9fe}
-/* Ergebnis */
-.result{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
-.result .big{font-size:4.5rem;line-height:1}
-.result .rscore{font-size:2.2rem;font-weight:900;color:#7c3aed}
-.result .rtxt{font-size:1.05rem;font-weight:700;color:#6b7280;max-width:300px;line-height:1.5}
-.result .rstars{font-size:2rem;letter-spacing:4px}
-.result-actions{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:10px}
-.foot{text-align:center;font-size:.66rem;color:#b8a9d9;padding:10px;font-weight:600}
 </style>
+<script src="uebio-iv.js"></script>
 </head>
 <body class="s-englisch iv">
 <div class="app">
@@ -308,7 +256,6 @@ var TOPMETA={
   clothes:{label:'Clothes',de:'Kleidung',emoji:'\ud83d\udc55'}
 };
 function rnd(a){return a[Math.floor(Math.random()*a.length)];}
-function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 /* Icon-HTML: PNG-Data-URI als <img>, SVG inline, sonst Emoji */
@@ -354,16 +301,8 @@ document.querySelectorAll('#modeCards .choice').forEach(function(c){
     c.classList.add('sel'); state.mode=c.dataset.mode; checkStartReady();
   });
 });
-function checkStartReady(){
-  document.getElementById('startBtn').disabled=!(state.mode&&state.topic);
-}
 
 /* ===== Navigation ===== */
-function show(scr){
-  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});
-  document.getElementById(scr).classList.add('active');
-  // Menü-Button nur außerhalb des Startbildschirms zeigen
-}
 function toMenu(){ show('scr-start'); }
 document.getElementById('menuBtn').addEventListener('click',toMenu);
 
@@ -380,26 +319,9 @@ function startQuiz(){
   renderQuestion();
 }
 
-function updateProgress(){
-  document.getElementById('progFill').style.width=Math.round(state.idx/state.total*100)+'%';
-  document.getElementById('progTxt').textContent=(state.idx+1)+'/'+state.total;
-  document.getElementById('scorePill').innerHTML='\u2713 '+state.score;
-}
 
-function setFeedback(ok,msg){
-  var f=document.getElementById('feedback');
-  f.className='feedback show '+(ok?'ok':'no');
-  f.textContent=msg||(ok?'\u2705 Richtig!':'\u274c Leider falsch');
-}
-function clearFeedback(){ var f=document.getElementById('feedback'); f.className='feedback'; f.textContent=''; }
 
 /* nächste Frage / Ende */
-function nextQuestion(){
-  state.idx++;
-  if(state.idx>=state.total){ showResult(); return; }
-  state.answered=false;
-  renderQuestion();
-}
 
 /* ===== Frage rendern (Dispatch) ===== */
 function renderQuestion(){
@@ -537,6 +459,7 @@ function checkDnD(o,correct){
   state.answered=true;
   var ok=(o.en===correct.en);
   if(ok) state.score++;
+  ivLog(ok, correct.de+' = '+correct.en);
   setFeedback(ok, ok?'\u2705 Richtig! '+correct.en:'\u274c Das war "'+o.en+'". Richtig: '+correct.en);
   var b=document.createElement('button'); b.className='act-btn act-primary';
   b.textContent=(state.idx+1>=state.total)?'Ergebnis':'Weiter';
@@ -604,6 +527,7 @@ function checkScramble(){
   var built=scrState.built.map(function(x){return x.ch;}).join('');
   var ok=(built.toLowerCase()===scrState.target.toLowerCase());
   state.answered=true;
+  ivLog(ok, scrState.word.de+' = '+scrState.word.en);
   if(ok) state.score++;
   setFeedback(ok, ok?'\u2705 Richtig! '+scrState.word.en : '\u274c Richtig w\u00e4re: '+scrState.word.en);
   var act=document.getElementById('qActions'); act.innerHTML='';
@@ -633,6 +557,7 @@ function checkType(w,inp){
   if(!val) return;
   var ok=(val===w.en.toLowerCase());
   state.answered=true;
+  ivLog(ok, w.de+' = '+w.en);
   if(ok){ state.score++; inp.className='type-input ok'; }
   else{ inp.className='type-input no'; }
   inp.blur();
@@ -643,24 +568,19 @@ function checkType(w,inp){
 }
 
 /* ===== Ergebnis ===== */
-function showResult(){
-  show('scr-result');
-  var pct=state.total?Math.round(state.score/state.total*100):0;
-  document.getElementById('rScore').textContent=state.score+' / '+state.total;
-  var stars = pct>=90?5 : pct>=75?4 : pct>=50?3 : pct>=30?2 : 1;
-  var s=''; for(var i=0;i<5;i++){ s+= i<stars?'\u2b50':'\u2606'; }
-  document.getElementById('rStars').textContent=s;
-  var big, txt;
-  if(pct>=90){ big='\ud83c\udf89'; txt='Fantastic! Du kannst die W\u00f6rter richtig gut!'; }
-  else if(pct>=75){ big='\ud83d\ude04'; txt='Well done! Fast alles richtig \u2013 weiter so!'; }
-  else if(pct>=50){ big='\ud83d\ude0a'; txt='Good job! \u00dcbe noch ein bisschen, dann sitzt es.'; }
-  else { big='\ud83d\udcaa'; txt='Keep going! \u00dcbung macht den Meister \u2013 versuch es nochmal.'; }
-  document.getElementById('rBig').textContent=big;
-  document.getElementById('rTxt').textContent=txt;
-}
 
 /* ===== Init ===== */
 buildTopicGrid();
+UebioIV.init({
+  app:'english',
+  retry:['dnd','scramble','type'],
+  praise:{
+    top:'Fantastic! Du kannst die W\u00f6rter richtig gut!',
+    good:'Well done! Fast alles richtig \u2013 weiter so!',
+    mid:'Good job! \u00dcbe noch ein bisschen, dann sitzt es.',
+    low:'Keep going! \u00dcbung macht den Meister \u2013 versuch es nochmal.'
+  }
+});
 
 /* ===== PWA ===== */
 var manifest={name:'English Practice',short_name:'Practice',start_url:'.',display:'standalone',background_color:'#f5f3ff',theme_color:'#7c3aed',icons:[{src:"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%237c3aed'/%3E%3Ctext x='256' y='360' text-anchor='middle' font-size='280' font-family='sans-serif' fill='white'%3E%3F%3C/text%3E%3C/svg%3E",sizes:'512x512',type:'image/svg+xml',purpose:'any maskable'}]};
